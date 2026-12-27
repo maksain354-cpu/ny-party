@@ -126,10 +126,7 @@ const Network = {
     syncLoop: null,
 
     brokers() {
-        return Array.of(
-            ['wss:/', 'broker.emqx.io:8084', 'mqtt'].join('/'),
-            ['wss:/', 'test.mosquitto.org:8081', 'mqtt'].join('/')
-        );
+        return Array.of(['wss:/', 'broker.emqx.io:8084', 'mqtt'].join('/'));
     },
 
     generateCode() {
