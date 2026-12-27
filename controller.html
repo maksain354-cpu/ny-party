@@ -233,11 +233,11 @@
 
 <script src="data.js"></script>
 <script src="avatars.js"></script>
-<script src="network.js?v=27"></script>
+<script src="network.js?v=30"></script>
 <script>
     let selectedAvatar = 'santa', strokeColor = '#000000', currentTool = 'brush', brushSize = 7;
     let isDrawing = false, lastPos = null, drawingSent = false, selectedTheme = 0;
-    let lastReactionTime = 0, lastSoundTime = 0, joinConfirmed = false, currentScreenSig = '';
+    let lastReactionTime = 0, lastSoundTime = 0, joinConfirmed = false, lastSeq = 0;
     let sabotageUsed = false, prevScreenId = 'wait-screen', iceHp = 0, phoneTimerInt = null;
 
     function sendSound(effect, icon) {
@@ -252,14 +252,14 @@
         Network.sendToHost({ type: 'REACTION', emoji: emoji });
     }
 
-    const playerThemes = [
+    const playerThemes = Array.of(
         { name: 'Сапфир', grad: 'linear-gradient(160deg, #2563eb 0%, #1e3a8a 100%)', border: '#93c5fd' },
         { name: 'Аметист', grad: 'linear-gradient(160deg, #7c3aed 0%, #4c1d95 100%)', border: '#d8b4fe' },
         { name: 'Изумруд', grad: 'linear-gradient(160deg, #059669 0%, #064e3b 100%)', border: '#6ee7b7' },
         { name: 'Рубин', grad: 'linear-gradient(160deg, #e11d48 0%, #881337 100%)', border: '#fda4af' },
         { name: 'Янтарь', grad: 'linear-gradient(160deg, #d97706 0%, #78350f 100%)', border: '#fde68a' },
         { name: 'Бирюза', grad: 'linear-gradient(160deg, #0891b2 0%, #164e63 100%)', border: '#67e8f9' }
-    ];
+    );
 
     const pColorBox = document.getElementById('player-color-picker');
     playerThemes.forEach((th, idx) => {
@@ -307,7 +307,7 @@
         grid.appendChild(item);
     });
 
-    const palette = ['#000000', '#64748b', '#ef4444', '#f97316', '#facc15', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#854d0e', '#ffedd5'];
+    const palette = Array.of('#000000', '#64748b', '#ef4444', '#f97316', '#facc15', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#854d0e', '#ffedd5');
     palette.forEach((col, i) => {
         const dot = document.createElement('div');
         dot.className = 'color-dot' + (i === 0 ? ' active' : '');
@@ -331,6 +331,7 @@
         btn.disabled = true;
         btn.innerText = 'ПОДКЛЮЧАЕМСЯ...';
         joinConfirmed = false;
+        lastSeq = 0;
 
         const resetBtn = () => { btn.disabled = false; btn.innerText = 'ВОЙТИ В ИГРУ'; };
         const connTimeout = setTimeout(() => {
@@ -340,12 +341,11 @@
             }
         }, 9000);
 
-        const joinPayload = { type: 'JOIN', name: name, avatar: selectedAvatar, theme: playerThemes[selectedTheme] };
+        const joinPayload = { type: 'JOIN', name: name, avatar: selectedAvatar, theme: playerThemes.at(selectedTheme) };
         Network.connectToHost(code,
             () => {
                 clearTimeout(connTimeout);
                 Network.sendToHost(joinPayload);
-                setTimeout(() => { if (!joinConfirmed) Network.sendToHost(joinPayload); }, 1500);
             },
             (data) => handleHostMessage(data),
             () => { clearTimeout(connTimeout); alert('Связь с экраном прервана'); location.reload(); },
@@ -355,6 +355,7 @@
     function handleHostMessage(data) {
         if (data.type === 'JOINED') {
             joinConfirmed = true;
+            lastSeq = 0;
             const waitCard = document.getElementById('wait-screen');
             if (data.player && data.player.theme) {
                 waitCard.style.setProperty('background', data.player.theme.grad, 'important');
@@ -366,10 +367,9 @@
             return;
         }
 
-        const sig = data.type + '|' + (data.step || '') + '|' + (data.question || data.q || data.word || '') + '|' + (data.options ? data.options.length : '') + '|' + (data.candidates ? data.candidates.length : '');
-        if (data.type !== 'TIMER_START' && data.type !== 'TIMER_STOP' && data.type !== 'RESET_GAME') {
-            if (currentScreenSig === sig) return;
-            currentScreenSig = sig;
+        if (data._seq) {
+            if (data._seq <= lastSeq) return;
+            lastSeq = data._seq;
         }
 
         if (data.type === 'WAIT') {
@@ -378,6 +378,7 @@
         }
         else if (data.type === 'RESET_GAME') {
             sabotageUsed = false;
+            lastSeq = 0;
             const sBtn = document.getElementById('sabotage-open-btn');
             if (sBtn) { sBtn.disabled = false; sBtn.innerText = '❄️ Заморозить соперника (1 раз за игру)'; sBtn.style.opacity = '1'; }
         }
@@ -449,7 +450,7 @@
                 b.onclick = () => {
                     Network.sendToHost({ type: 'R3_BLUFF_VOTE', choiceId: opt.id });
                     document.getElementById('wait-msg').innerText = 'Выбор сделан!';
-                    showCard('wait-screen');
+                    showCard('r3-bluff-vote-card');
                 };
                 box.appendChild(b);
             });
