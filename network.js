@@ -1,138 +1,151 @@
+const MiniMqtt = {
+    connect(urls, clientId, onOpen, onMsg, onClose) {
+        let idx = 0, ws = null, ping = null, opened = false;
+        const enc = new TextEncoder(), dec = new TextDecoder();
+        const strBytes = (s) => {
+            const b = enc.encode(s);
+            return [b.length >> 8, b.length & 255, ...b];
+        };
+        const pack = (type, body) => {
+            const lenBytes = [];
+            let x = body.length;
+            do { let d = x % 128; x = Math.floor(x / 128); if (x > 0) d |= 128; lenBytes.push(d); } while (x > 0);
+            return new Uint8Array([type, ...lenBytes, ...body]);
+        };
+        const tryBroker = () => {
+            if (idx >= urls.length) { if (onClose) onClose(); return; }
+            ws = new WebSocket(urls[idx], 'mqtt');
+            ws.binaryType = 'arraybuffer';
+            const failTimer = setTimeout(() => { if (!opened) { try { ws.close(); } catch (e) {} } }, 4500);
+            ws.onopen = () => {
+                const vh =;
+                ws.send(pack(0x10, [...vh, ...strBytes(clientId)]));
+            };
+            ws.onmessage = (ev) => {
+                const buf = new Uint8Array(ev.data);
+                let pos = 0;
+                while (pos < buf.length) {
+                    const hdr = buf[pos++];
+                    let mult = 1, rem = 0, b;
+                    do { b = buf[pos++]; rem += (b & 127) * mult; mult *= 128; } while (b & 128);
+                    const end = pos + rem;
+                    if ((hdr & 0xf0) === 0x20 && !opened) {
+                        opened = true; clearTimeout(failTimer);
+                        ping = setInterval(() => { if (ws.readyState === 1) ws.send(new Uint8Array([0xc0, 0])); }, 25000);
+                        if (onOpen) onOpen();
+                    } else if ((hdr & 0xf0) === 0x30) {
+                        const tLen = (buf[pos] << 8) | buf[pos + 1];
+                        let pStart = pos + 2 + tLen;
+                        if ((hdr & 0x06) > 0) pStart += 2;
+                        const text = dec.decode(buf.slice(pStart, end));
+                        if (onMsg) onMsg(text);
+                    }
+                    pos = end;
+                }
+            };
+            ws.onerror = () => {};
+            ws.onclose = () => {
+                clearTimeout(failTimer); clearInterval(ping);
+                if (!opened) { idx++; tryBroker(); }
+                else if (onClose) onClose();
+            };
+        };
+        tryBroker();
+        return {
+            sub: (t) => ws && ws.readyState === 1 && ws.send(pack(0x82, [0, 1, ...strBytes(t), 0])),
+            pub: (t, msg) => ws && ws.readyState === 1 && ws.send(pack(0x30, [...strBytes(t), ...enc.encode(msg)])),
+            close: () => { opened = true; clearInterval(ping); try { ws.close(); } catch (e) {} }
+        };
+    }
+};
 const Network = {
-    client: null,
+    sock: null,
     roomCode: '',
     myId: '',
     connections: {},
-    onDataHost: null,
-    onLeaveHost: null,
-    onDataClient: null,
-    onConnectedClient: null,
-    onDisconnectedClient: null,
+
+    brokers() {
+        return [
+            ['wss:/', 'broker.emqx.io:8084', 'mqtt'].join('/'),
+            ['wss:/', 'https://hivemq.com', 'mqtt'].join('/')
+        ];
+    },
 
     generateCode() {
         const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
         let code = '';
-        for (let i = 0; i < 4; i++) {
-            code += chars.charAt(Math.floor(Math.random() * chars.length));
-        }
+        for (let i = 0; i < 4; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
         return code;
     },
 
-    loadMqtt() {
-        if (typeof mqtt !== 'undefined') return Promise.resolve();
-        const urls = [
-            ['https:/', 'unpkg.com', 'mqtt@4.3.7', 'dist', 'mqtt.min.js'].join('/'),
-            ['https:/', 'cdn.jsdelivr.net', 'npm', 'mqtt@4.3.7', 'dist', 'mqtt.min.js'].join('/'),
-            ['https:/', 'https://cloudflare.com', 'ajax', 'libs', 'mqtt', '4.3.7', 'mqtt.min.js'].join('/')
-        ];
-        return new Promise((resolve, reject) => {
-            const tryNext = (idx) => {
-                if (idx >= urls.length) return reject(new Error('MQTT load failed'));
-                const s = document.createElement('script');
-                s.src = urls[idx];
-                s.onload = () => resolve();
-                s.onerror = () => tryNext(idx + 1);
-                document.head.appendChild(s);
-            };
-            tryNext(0);
-        });
-    },
-
-    async initHost(preferredCode, onDataReceived, onPlayerLeave) {
+    initHost(preferredCode, onDataReceived, onPlayerLeave) {
         this.roomCode = preferredCode || this.generateCode();
-        this.onDataHost = onDataReceived;
-        this.onLeaveHost = onPlayerLeave;
-        await this.loadMqtt();
-
-        const broker = 'wss://broker.emqx.io:8084/mqtt';
-        this.client = mqtt.connect(broker, {
-            clientId: 'ny2027_host_' + this.roomCode + '_' + Math.random().toString(16).slice(2, 6),
-            clean: true,
-            reconnectPeriod: 2000
-        });
-
-        this.client.on('connect', () => {
-            this.client.subscribe(`ny2027/${this.roomCode}/to_host`);
-            if (window.onRoomReady) window.onRoomReady(this.roomCode);
-        });
-
-        this.client.on('message', (topic, message) => {
-            try {
-                const pkt = JSON.parse(message.toString());
-                if (!pkt || !pkt.from || !pkt.payload) return;
-                this.connections[pkt.from] = true;
-                if (pkt.payload.type === 'LEAVE') {
-                    delete this.connections[pkt.from];
-                    if (this.onLeaveHost) this.onLeaveHost(pkt.from);
-                } else if (this.onDataHost) {
-                    this.onDataHost(pkt.from, pkt.payload);
-                }
-            } catch (e) {}
-        });
+        const cid = 'ny27h_' + this.roomCode + '_' + Math.random().toString(16).slice(2, 6);
+        this.sock = MiniMqtt.connect(
+            this.brokers(),
+            cid,
+            () => {
+                this.sock.sub(`ny27/${this.roomCode}/host`);
+                if (window.onRoomReady) window.onRoomReady(this.roomCode);
+            },
+            (raw) => {
+                try {
+                    const pkt = JSON.parse(raw);
+                    if (!pkt || !pkt.from || !pkt.payload) return;
+                    this.connections[pkt.from] = true;
+                    if (pkt.payload.type === 'LEAVE') {
+                        delete this.connections[pkt.from];
+                        if (onPlayerLeave) onPlayerLeave(pkt.from);
+                    } else if (onDataReceived) {
+                        onDataReceived(pkt.from, pkt.payload);
+                    }
+                } catch (e) {}
+            },
+            () => alert('Нет связи с сервером игры. Проверьте интернет и обновите страницу.')
+        );
     },
+
     sendToPlayer(peerId, payload) {
-        if (!this.client || !this.client.connected) return;
-        this.client.publish(`ny2027/${this.roomCode}/to_player/${peerId}`, JSON.stringify(payload));
+        if (this.sock) this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, JSON.stringify(payload));
     },
 
     broadcast(payload) {
-        if (!this.client || !this.client.connected) return;
-        this.client.publish(`ny2027/${this.roomCode}/broadcast`, JSON.stringify(payload));
+        if (this.sock) this.sock.pub(`ny27/${this.roomCode}/all`, JSON.stringify(payload));
     },
 
-    async connectToHost(code, onConnected, onDataFromHost, onDisconnected, onError) {
+    connectToHost(code, onConnected, onDataFromHost, onDisconnected, onError) {
         this.roomCode = code.trim().toUpperCase();
-        this.myId = 'p_' + Math.random().toString(36).substring(2, 9);
-        this.onConnectedClient = onConnected;
-        this.onDataClient = onDataFromHost;
-        this.onDisconnectedClient = onDisconnected;
+        this.myId = 'u_' + Math.random().toString(36).substring(2, 9);
+        if (this.sock) this.sock.close();
+        let connected = false;
 
-        try {
-            await this.loadMqtt();
-            const broker = 'wss://broker.emqx.io:8084/mqtt';
-            if (this.client) { try { this.client.end(true); } catch (e) {} }
-
-            this.client = mqtt.connect(broker, {
-                clientId: 'ny2027_cli_' + this.myId,
-                clean: true,
-                reconnectPeriod: 2000
-            });
-
-            this.client.on('connect', () => {
-                this.client.subscribe(`ny2027/${this.roomCode}/to_player/${this.myId}`);
-                this.client.subscribe(`ny2027/${this.roomCode}/broadcast`);
-                if (this.onConnectedClient) {
-                    const cb = this.onConnectedClient;
-                    this.onConnectedClient = null;
-                    cb();
-                }
-            });
-
-            this.client.on('message', (topic, message) => {
+        this.sock = MiniMqtt.connect(
+            this.brokers(),
+            'ny27c_' + this.myId,
+            () => {
+                connected = true;
+                this.sock.sub(`ny27/${this.roomCode}/p/${this.myId}`);
+                this.sock.sub(`ny27/${this.roomCode}/all`);
+                if (onConnected) onConnected();
+            },
+            (raw) => {
                 try {
-                    const data = JSON.parse(message.toString());
-                    if (this.onDataClient) this.onDataClient(data);
+                    const data = JSON.parse(raw);
+                    if (onDataFromHost) onDataFromHost(data);
                 } catch (e) {}
-            });
-
-            this.client.on('error', (err) => {
-                if (onError) onError(err);
-            });
-        } catch (err) {
-            if (onError) onError(err);
-            alert('Не удалось подключиться к сети. Проверьте интернет!');
-        }
+            },
+            () => {
+                if (!connected && onError) onError();
+                else if (connected && onDisconnected) onDisconnected();
+            }
+        );
     },
 
     sendToHost(payload) {
-        if (!this.client || !this.client.connected) return;
-        const pkt = { from: this.myId, payload: payload };
-        this.client.publish(`ny2027/${this.roomCode}/to_host`, JSON.stringify(pkt));
+        if (this.sock) this.sock.pub(`ny27/${this.roomCode}/host`, JSON.stringify({ from: this.myId, payload: payload }));
     }
 };
 
 window.addEventListener('beforeunload', () => {
-    if (Network.myId && Network.client && Network.client.connected) {
-        Network.sendToHost({ type: 'LEAVE' });
-    }
+    if (Network.myId && Network.sock) Network.sendToHost({ type: 'LEAVE' });
 });
