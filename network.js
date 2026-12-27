@@ -147,7 +147,7 @@ const Network = {
                     this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, this.lastPackets[peerId]);
                 }
             });
-        }, 3000);
+        }, 2500);
 
         this.sock = MiniMqtt.connect(
             this.brokers(),
