@@ -5,7 +5,7 @@ const Decor = {
         container.innerHTML = '';
 
         const flakes = ['❄', '❅', '✦', '•'];
-        for (let i = 0; i < 38; i++) {
+        for (let i = 0; i < 18; i++) {
             const f = document.createElement('div');
             const isClose = i % 5 === 0;
             f.className = 'snowflake';
@@ -13,7 +13,6 @@ const Decor = {
             f.style.left = Math.random() * 100 + '%';
             f.style.fontSize = (isClose ? 20 + Math.random() * 8 : 10 + Math.random() * 8) + 'px';
             f.style.opacity = isClose ? '0.85' : '0.4';
-            f.style.filter = isClose ? 'drop-shadow(0 0 5px rgba(255,255,255,0.6))' : 'none';
             f.style.animationDuration = (isClose ? 6 + Math.random() * 4 : 10 + Math.random() * 8) + 's';
             f.style.animationDelay = (-Math.random() * 10) + 's';
             container.appendChild(f);
