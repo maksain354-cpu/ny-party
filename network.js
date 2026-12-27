@@ -1,6 +1,7 @@
 const MiniMqtt = {
     connect(urls, clientId, onOpen, onMsg, onFail) {
         let idx = 0, ws = null, ping = null, openedOnce = false, stopped = false, pktId = 1;
+        let sessionOpen = false;
         const enc = new TextEncoder(), dec = new TextDecoder();
         const outQueue = new Array();
         let flushing = false;
@@ -25,7 +26,7 @@ const MiniMqtt = {
 
         const flushOut = () => {
             if (flushing || outQueue.length === 0 || stopped) return;
-            if (!ws || ws.readyState !== 1) {
+            if (!ws || ws.readyState !== 1 || !sessionOpen) {
                 flushing = true;
                 setTimeout(() => { flushing = false; flushOut(); }, 200);
                 return;
@@ -46,7 +47,7 @@ const MiniMqtt = {
                 if (!openedOnce) { if (onFail) onFail(); return; }
                 idx = 0;
             }
-            let sessionOpen = false;
+            sessionOpen = false;
             rxBuf = new Uint8Array(0);
             ws = new WebSocket(urls[idx], 'mqtt');
             ws.binaryType = 'arraybuffer';
@@ -95,6 +96,7 @@ const MiniMqtt = {
             };
             ws.onerror = () => {};
             ws.onclose = () => {
+                sessionOpen = false;
                 clearTimeout(failTimer); clearInterval(ping);
                 if (stopped) return;
                 if (!openedOnce) { idx++; tryBroker(); }
@@ -113,7 +115,7 @@ const MiniMqtt = {
                 outQueue.push({ t: t, msg: msg });
                 flushOut();
             },
-            close: () => { stopped = true; clearInterval(ping); try { ws.close(); } catch (e) {} }
+            close: () => { stopped = true; sessionOpen = false; clearInterval(ping); try { ws.close(); } catch (e) {} }
         };
     }
 };
@@ -124,6 +126,9 @@ const Network = {
     connections: {},
     lastPackets: {},
     syncLoop: null,
+    seqNum: 0,
+    msgSeq: 0,
+    seenMsgs: new Set(),
 
     brokers() {
         return Array.of(['wss:/', 'broker.emqx.io:8084', 'mqtt'].join('/'));
@@ -138,6 +143,8 @@ const Network = {
 
     initHost(preferredCode, onDataReceived, onPlayerLeave) {
         this.roomCode = preferredCode || this.generateCode();
+        this.seenMsgs.clear();
+        this.seqNum = 0;
         const cid = 'ny27h_' + this.roomCode + '_' + Math.random().toString(16).slice(2, 6);
         clearInterval(this.syncLoop);
         this.syncLoop = setInterval(() => {
@@ -147,7 +154,7 @@ const Network = {
                     this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, this.lastPackets[peerId]);
                 }
             });
-        }, 4000);
+        }, 8000);
 
         this.sock = MiniMqtt.connect(
             this.brokers(),
@@ -160,6 +167,10 @@ const Network = {
                 try {
                     const pkt = JSON.parse(raw);
                     if (!pkt || !pkt.from || !pkt.payload) return;
+                    if (pkt.mid) {
+                        if (this.seenMsgs.has(pkt.mid)) return;
+                        this.seenMsgs.add(pkt.mid);
+                    }
                     this.connections[pkt.from] = true;
                     if (pkt.payload.type === 'LEAVE') {
                         delete this.connections[pkt.from];
@@ -176,11 +187,15 @@ const Network = {
 
     sendToPlayer(peerId, payload) {
         if (!this.sock) return;
-        const raw = JSON.stringify(payload);
-        if (payload.type !== 'TIMER_START' && payload.type !== 'TIMER_STOP' && payload.type !== 'RESET_GAME') {
+        const packet = Object.assign({}, payload);
+        if (packet.type !== 'TIMER_START' && packet.type !== 'TIMER_STOP' && packet.type !== 'RESET_GAME') {
+            packet._seq = ++this.seqNum;
+            const raw = JSON.stringify(packet);
             this.lastPackets[peerId] = raw;
+            this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, raw);
+        } else {
+            this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, JSON.stringify(packet));
         }
-        this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, raw);
     },
 
     resendTo(peerId) {
@@ -224,7 +239,13 @@ const Network = {
     },
 
     sendToHost(payload) {
-        if (this.sock) this.sock.pub(`ny27/${this.roomCode}/host`, JSON.stringify({ from: this.myId, payload: payload }));
+        if (!this.sock) return;
+        const mid = this.myId + '_' + (++this.msgSeq);
+        const raw = JSON.stringify({ from: this.myId, mid: mid, payload: payload });
+        const topic = `ny27/${this.roomCode}/host`;
+        this.sock.pub(topic, raw);
+        setTimeout(() => { if (this.sock) this.sock.pub(topic, raw); }, 700);
+        setTimeout(() => { if (this.sock) this.sock.pub(topic, raw); }, 1800);
     }
 };
 
