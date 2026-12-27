@@ -441,35 +441,16 @@
         });
     }
 
-    async function bootController() {
+    function bootController() {
         showCard('login-screen');
         const btn = document.getElementById('join-btn');
-        const p1 = ['https:/', 'cdn.jsdelivr.net', 'npm', 'peerjs@1.5.4', 'dist', 'peerjs.min.js'].join('/');
-        const p2 = ['https:/', 'unpkg.com', 'peerjs@1.5.4', 'dist', 'peerjs.min.js'].join('/');
-        const cdns = [p1, p2];
-
-        for (const url of cdns) {
-            if (typeof Peer !== 'undefined') break;
-            try {
-                await loadScript(url);
-            } catch (e) {}
-        }
-
-        if (typeof Peer !== 'undefined') {
-            btn.disabled = false;
-            btn.innerText = 'ВОЙТИ В ИГРУ';
-        } else {
-            btn.innerText = 'Ошибка загрузки сети';
-        }
+        btn.disabled = false;
+        btn.innerText = 'ВОЙТИ В ИГРУ';
     }
 
     bootController();
 
     function joinGame() {
-        if (typeof Peer === 'undefined') {
-            alert('Сеть не загружена. Обновите страницу!');
-            return;
-        }
         const code = document.getElementById('room-input').value.trim().toUpperCase();
         const name = document.getElementById('name-input').value.trim();
 
@@ -488,9 +469,9 @@
         const connTimeout = setTimeout(() => {
             if (btn.innerText === 'ПОДКЛЮЧАЕМСЯ...') {
                 resetBtn();
-                alert('Комната не найдена или нет связи с ТВ. Проверьте код!');
+                alert('Нет ответа от экрана ТВ. Проверьте код комнаты!');
             }
-        }, 8000);
+        }, 10000);
 
         Network.connectToHost(code,
             () => {
