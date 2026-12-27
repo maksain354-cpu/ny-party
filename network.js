@@ -3,7 +3,7 @@ const MiniMqtt = {
         let idx = 0, ws = null, ping = null, openedOnce = false, stopped = false, pktId = 1;
         const enc = new TextEncoder(), dec = new TextDecoder();
         const outQueue = new Array();
-        let flushing = false;
+        let flushTimer = null;
 
         const strBytes = (s) => {
             const b = enc.encode(s);
@@ -23,12 +23,15 @@ const MiniMqtt = {
         };
 
         const flushOut = () => {
-            if (flushing || outQueue.length === 0) return;
+            if (flushTimer || outQueue.length === 0) return;
             if (!ws || ws.readyState !== 1) return;
-            flushing = true;
             const item = outQueue.shift();
-            ws.send(pack(0x30, [...strBytes(item.t), ...enc.encode(item.msg)]));
-            setTimeout(() => { flushing = false; flushOut(); }, 45);
+            try {
+                ws.send(pack(0x30, [...strBytes(item.t), ...enc.encode(item.msg)]));
+            } catch (e) {}
+            if (outQueue.length > 0) {
+                flushTimer = setTimeout(() => { flushTimer = null; flushOut(); }, 50);
+            }
         };
 
         const tryBroker = () => {
@@ -36,7 +39,7 @@ const MiniMqtt = {
             if (idx >= urls.length) {
                 if (!openedOnce) { if (onFail) onFail(); return; }
                 idx = 0;
-                setTimeout(tryBroker, 1500);
+                setTimeout(tryBroker, 1200);
                 return;
             }
             let sessionOpen = false;
@@ -74,9 +77,10 @@ const MiniMqtt = {
             ws.onerror = () => {};
             ws.onclose = () => {
                 clearTimeout(failTimer); clearInterval(ping);
+                clearTimeout(flushTimer); flushTimer = null;
                 if (stopped) return;
                 if (!sessionOpen) { idx++; tryBroker(); }
-                else { setTimeout(tryBroker, 1000); }
+                else { setTimeout(tryBroker, 800); }
             };
         };
         tryBroker();
@@ -91,7 +95,7 @@ const MiniMqtt = {
                 outQueue.push({ t: t, msg: msg });
                 flushOut();
             },
-            close: () => { stopped = true; clearInterval(ping); try { ws.close(); } catch (e) {} }
+            close: () => { stopped = true; clearInterval(ping); clearTimeout(flushTimer); try { ws.close(); } catch (e) {} }
         };
     }
 };
@@ -167,7 +171,7 @@ const Network = {
                 this.sock.sub(`ny27/${this.roomCode}/p/${this.myId}`);
                 if (firstJoin) {
                     firstJoin = false;
-                    setTimeout(() => { if (onConnected) onConnected(); }, 250);
+                    setTimeout(() => { if (onConnected) onConnected(); }, 300);
                 }
             },
             (raw) => {
