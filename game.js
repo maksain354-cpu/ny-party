@@ -681,11 +681,12 @@ const Game = {
             this.nextWhoQuestion();
         }, 4500);
     },
-        // ================= РАУНД 6: ЖИВОЙ КРОКОДИЛ =================
+    // ================= РАУНД 6: ЖИВОЙ КРОКОДИЛ =================
     startCrocodile() {
         const humans = this.playerList.filter(p => !p.id.startsWith('bot_'));
         const pool = humans.length > 0 ? humans : this.playerList;
-        const turns = Math.min(3, pool.length);
+        // Каждый игрок в комнате выходит по 1 разу (максимум 8 выходов)
+        const turns = Math.min(8, pool.length);
         this.crocQueue = [...pool].sort(() => Math.random() - 0.5).slice(0, turns);
         this.crocIdx = 0;
         this.nextCrocTurn();
