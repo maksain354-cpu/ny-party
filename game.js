@@ -55,6 +55,7 @@ const Game = {
 
     start(playersObj) {
         Sound.init();
+        Network.broadcast({ type: 'RESET_GAME' });
         this.players = playersObj;
         this.playerList = Object.values(playersObj);
         this.playerList.forEach(p => {
