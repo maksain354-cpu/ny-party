@@ -61,7 +61,13 @@ const MiniMqtt = {
         };
         tryBroker();
         return {
-            sub: (t) => ws && ws.readyState === 1 && ws.send(pack(0x82, [0, 1, ...strBytes(t), 0])),
+            sub: (topics) => {
+                if (!ws || ws.readyState !== 1) return;
+                const list = Array.isArray(topics) ? topics : [topics];
+                const body =;
+                list.forEach(t => body.push(...strBytes(t), 0));
+                ws.send(pack(0x82, body));
+            },
             pub: (t, msg) => ws && ws.readyState === 1 && ws.send(pack(0x30, [...strBytes(t), ...enc.encode(msg)])),
             close: () => { stopped = true; clearInterval(ping); try { ws.close(); } catch (e) {} }
         };
@@ -132,8 +138,10 @@ const Network = {
             this.brokers(),
             'ny27c_' + this.myId,
             () => {
-                this.sock.sub(`ny27/${this.roomCode}/p/${this.myId}`);
-                this.sock.sub(`ny27/${this.roomCode}/all`);
+                this.sock.sub([
+                    `ny27/${this.roomCode}/p/${this.myId}`,
+                    `ny27/${this.roomCode}/all`
+                ]);
                 if (firstJoin) {
                     firstJoin = false;
                     if (onConnected) onConnected();
