@@ -396,12 +396,12 @@
         }
 
         const btn = document.getElementById('start-btn');
-        if (count >= 3) {
+        if (count >= 2) {
             btn.disabled = false;
             btn.innerText = 'НАЧАТЬ ИГРУ';
         } else {
             btn.disabled = true;
-            btn.innerText = `Ждём игроков (ещё ${3 - count})...`;
+            btn.innerText = `Ждём игроков (ещё ${2 - count})...`;
         }
     }
 
