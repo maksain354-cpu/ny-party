@@ -366,7 +366,7 @@
             return;
         }
 
-        const sig = JSON.stringify(data);
+        const sig = data.type + '|' + (data.step || '') + '|' + (data.question || data.q || data.word || '') + '|' + (data.options ? data.options.length : '') + '|' + (data.candidates ? data.candidates.length : '');
         if (data.type !== 'TIMER_START' && data.type !== 'TIMER_STOP' && data.type !== 'RESET_GAME') {
             if (currentScreenSig === sig) return;
             currentScreenSig = sig;
