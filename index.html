@@ -429,25 +429,9 @@
 
     async function boot() {
         updateLobbyUI();
-        // Сразу генерируем и показываем код и QR, чтобы экран не пустовал ни секунды
         const initialCode = Math.random().toString(36).substring(2, 6).toUpperCase();
         renderQrAndCode(initialCode);
-
-        const p1 = ['https:/', 'cdn.jsdelivr.net', 'npm', 'peerjs@1.5.4', 'dist', 'peerjs.min.js'].join('/');
-        const p2 = ['https:/', 'unpkg.com', 'peerjs@1.5.4', 'dist', 'peerjs.min.js'].join('/');
-        const peerUrls = [p1, p2];
-
-        for (const url of peerUrls) {
-            try {
-                await loadScript(url);
-                if (typeof Peer !== 'undefined') {
-                    startHost(initialCode);
-                    return;
-                }
-            } catch (e) {
-                console.warn('Пробуем резервный сервер PeerJS...', url);
-            }
-        }
+        startHost(initialCode);
     }
 
     function startHost(preferredCode) {
