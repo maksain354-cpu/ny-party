@@ -1,37 +1,51 @@
 const OfflineQR = {
-    libLoaded: false,
-    loading: false,
-
-    loadLib() {
-        if (this.libLoaded || typeof QRCode !== 'undefined') {
-            this.libLoaded = true;
-            return Promise.resolve();
-        }
-        return new Promise((resolve, reject) => {
-            const url = ['https:/', 'cdn.jsdelivr.net', 'npm', 'qrcodejs@1.0.0', 'qrcode.min.js'].join('/');
-            const s = document.createElement('script');
-            s.src = url;
-            s.onload = () => { this.libLoaded = true; resolve(); };
-            s.onerror = reject;
-            document.head.appendChild(s);
-        });
-    },
-
-    async draw(container, text, size = 160) {
+    draw(container, text, size = 160) {
         if (!container) return;
-        try {
-            await this.loadLib();
-            container.innerHTML = '';
-            new QRCode(container, {
-                text: text,
-                width: size,
-                height: size,
-                colorDark: '#0f172a',
-                colorLight: '#ffffff',
-                correctLevel: QRCode.CorrectLevel.M
-            });
-        } catch (e) {
-            container.innerHTML = `<div style="color:#0f172a; font-weight:900; font-size:0.85rem; padding:10px;">Откройте:<br>${text}</div>`;
+
+        const render = () => {
+            try {
+                const qr = qrcode(0, 'M');
+                qr.addData(text);
+                qr.make();
+                const count = qr.getModuleCount();
+                const cell = Math.floor(size / (count + 2));
+                const realSize = cell * (count + 2);
+
+                const canvas = document.createElement('canvas');
+                canvas.width = realSize;
+                canvas.height = realSize;
+                canvas.style.cssText = 'display:block; border-radius:6px;';
+                const ctx = canvas.getContext('2d');
+
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, realSize, realSize);
+
+                ctx.fillStyle = '#0f172a';
+                for (let r = 0; r < count; r++) {
+                    for (let c = 0; c < count; c++) {
+                        if (qr.isDark(r, c)) {
+                            ctx.fillRect((c + 1) * cell, (r + 1) * cell, cell, cell);
+                        }
+                    }
+                }
+                container.innerHTML = '';
+                container.appendChild(canvas);
+            } catch (e) {
+                container.innerHTML = `<div style="color:#0f172a; font-weight:900; font-size:0.85rem; padding:10px; word-break:break-all;">${text}</div>`;
+            }
+        };
+
+        if (typeof qrcode !== 'undefined') {
+            render();
+            return;
         }
+
+        const s = document.createElement('script');
+        s.src = ['https:/', 'cdn.jsdelivr.net', 'npm', 'qrcode-generator@1.4.4', 'qrcode.min.js'].join('/');
+        s.onload = render;
+        s.onerror = () => {
+            container.innerHTML = `<div style="color:#0f172a; font-weight:900; font-size:0.85rem; padding:10px; word-break:break-all;">${text}</div>`;
+        };
+        document.head.appendChild(s);
     }
 };
