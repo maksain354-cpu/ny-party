@@ -40,12 +40,24 @@ const OfflineQR = {
             return;
         }
 
-        const s = document.createElement('script');
-        s.src = ['https:/', 'cdn.jsdelivr.net', 'npm', 'qrcode-generator@1.4.4', 'qrcode.min.js'].join('/');
-        s.onload = render;
-        s.onerror = () => {
-            container.innerHTML = `<div style="color:#0f172a; font-weight:900; font-size:0.85rem; padding:10px; word-break:break-all;">${text}</div>`;
+        const urls = [
+            ['https:/', 'cdn.jsdelivr.net', 'npm', 'qrcode-generator@1.4.4', 'qrcode.min.js'].join('/'),
+            ['https:/', 'unpkg.com', 'qrcode-generator@1.4.4', 'qrcode.min.js'].join('/'),
+            ['https:/', 'https://cloudflare.com', 'ajax', 'libs', 'qrcode-generator', '1.4.4', 'qrcode.min.js'].join('/')
+        ];
+
+        const tryLoad = (idx) => {
+            if (idx >= urls.length) {
+                container.innerHTML = `<div style="color:#0f172a; font-weight:900; font-size:0.85rem; padding:10px; word-break:break-all;">${text}</div>`;
+                return;
+            }
+            const s = document.createElement('script');
+            s.src = urls[idx];
+            s.onload = render;
+            s.onerror = () => tryLoad(idx + 1);
+            document.head.appendChild(s);
         };
-        document.head.appendChild(s);
+
+        tryLoad(0);
     }
 };
