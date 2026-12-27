@@ -498,6 +498,12 @@
     }
 
     boot();
+    window.addEventListener('beforeunload', (e) => {
+        if (Object.keys(players).length > 0) {
+            e.preventDefault();
+            e.returnValue = '';
+        }
+    });
 
 
 </script>
