@@ -32,13 +32,13 @@ const OfflineQR = {
 
     encode(text) {
         const bytes = Array.from(new TextEncoder().encode(text));
-        const caps =;
-        const totals =;
-        const datas =;
+        const caps = '0,17,32,53,78,106'.split(',').map(Number);
+        const totals = '0,26,44,70,100,134'.split(',').map(Number);
+        const datas = '0,19,34,55,80,108'.split(',').map(Number);
         let ver = caps.findIndex(c => c >= bytes.length);
         if (ver < 1) throw new Error('Too long');
 
-        const bits =;
+        const bits = Array.of(0, 1, 0, 0);
         const pushBits = (val, len) => {
             for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
         };
@@ -54,7 +54,7 @@ const OfflineQR = {
             for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
             codewords.push(b);
         }
-        const pads = [0xec, 0x11];
+        const pads = Array.of(0xec, 0x11);
         for (let i = 0; codewords.length < datas[ver]; i++) codewords.push(pads[i % 2]);
 
         const ecCount = totals[ver] - datas[ver];
@@ -68,7 +68,7 @@ const OfflineQR = {
             log[v] = i;
             v = (v << 1) ^ (v & 128 ? 0x11d : 0);
         }
-        let gen =;
+        let gen = Array.of(1);
         for (let i = 0; i < ecCount; i++) {
             const next = new Array(gen.length + 1).fill(0);
             for (let j = 0; j < gen.length; j++) {
