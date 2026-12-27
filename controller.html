@@ -451,6 +451,8 @@
 
     bootController();
 
+    let joinConfirmed = false;
+
     function joinGame() {
         const code = document.getElementById('room-input').value.trim().toUpperCase();
         const name = document.getElementById('name-input').value.trim();
@@ -461,6 +463,7 @@
         const btn = document.getElementById('join-btn');
         btn.disabled = true;
         btn.innerText = 'ПОДКЛЮЧАЕМСЯ...';
+        joinConfirmed = false;
 
         const resetBtn = () => {
             btn.disabled = false;
@@ -468,16 +471,21 @@
         };
 
         const connTimeout = setTimeout(() => {
-            if (btn.innerText === 'ПОДКЛЮЧАЕМСЯ...') {
+            if (!joinConfirmed && btn.innerText === 'ПОДКЛЮЧАЕМСЯ...') {
                 resetBtn();
-                alert('Нет ответа от экрана ТВ. Проверьте код комнаты!');
+                alert('Нет ответа от экрана ТВ. Проверьте код комнаты и интернет!');
             }
-        }, 10000);
+        }, 9000);
+
+        const joinPayload = { type: 'JOIN', name: name, avatar: selectedAvatar, theme: playerThemes[selectedTheme] };
 
         Network.connectToHost(code,
             () => {
                 clearTimeout(connTimeout);
-                Network.sendToHost({ type: 'JOIN', name: name, avatar: selectedAvatar, theme: playerThemes[selectedTheme] });
+                Network.sendToHost(joinPayload);
+                setTimeout(() => {
+                    if (!joinConfirmed) Network.sendToHost(joinPayload);
+                }, 1500);
             },
             (data) => handleHostMessage(data),
             () => {
