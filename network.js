@@ -16,9 +16,9 @@ const MiniMqtt = {
             if (idx >= urls.length) { if (onClose) onClose(); return; }
             ws = new WebSocket(urls[idx], 'mqtt');
             ws.binaryType = 'arraybuffer';
-            const failTimer = setTimeout(() => { if (!opened) { try { ws.close(); } catch (e) {} } }, 4500);
+            const failTimer = setTimeout(() => { if (!opened) { try { ws.close(); } catch (e) {} } }, 4000);
             ws.onopen = () => {
-                const vh =;
+                const vh = '0,4,77,81,84,84,4,2,0,60'.split(',').map(Number);
                 ws.send(pack(0x10, [...vh, ...strBytes(clientId)]));
             };
             ws.onmessage = (ev) => {
@@ -31,7 +31,7 @@ const MiniMqtt = {
                     const end = pos + rem;
                     if ((hdr & 0xf0) === 0x20 && !opened) {
                         opened = true; clearTimeout(failTimer);
-                        ping = setInterval(() => { if (ws.readyState === 1) ws.send(new Uint8Array([0xc0, 0])); }, 25000);
+                        ping = setInterval(() => { if (ws.readyState === 1) ws.send(Uint8Array.of(0xc0, 0)); }, 25000);
                         if (onOpen) onOpen();
                     } else if ((hdr & 0xf0) === 0x30) {
                         const tLen = (buf[pos] << 8) | buf[pos + 1];
@@ -67,7 +67,7 @@ const Network = {
     brokers() {
         return [
             ['wss:/', 'broker.emqx.io:8084', 'mqtt'].join('/'),
-            ['wss:/', 'https://hivemq.com', 'mqtt'].join('/')
+            ['wss:/', 'test.mosquitto.org:8081', 'mqtt'].join('/')
         ];
     },
 
