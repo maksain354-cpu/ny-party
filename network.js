@@ -4,13 +4,18 @@ const MiniMqtt = {
         const enc = new TextEncoder(), dec = new TextDecoder();
         const strBytes = (s) => {
             const b = enc.encode(s);
-            return [b.length >> 8, b.length & 255, ...b];
+            return Array.of(b.length >> 8, b.length & 255, ...b);
         };
         const pack = (type, body) => {
-            const lenBytes = [];
+            const lenBytes = new Array();
             let x = body.length;
-            do { let d = x % 128; x = Math.floor(x / 128); if (x > 0) d |= 128; lenBytes.push(d); } while (x > 0);
-            return new Uint8Array([type, ...lenBytes, ...body]);
+            do {
+                let d = x % 128;
+                x = Math.floor(x / 128);
+                if (x > 0) d |= 128;
+                lenBytes.push(d);
+            } while (x > 0);
+            return Uint8Array.of(type, ...lenBytes, ...body);
         };
         const tryBroker = () => {
             if (stopped) return;
@@ -26,7 +31,7 @@ const MiniMqtt = {
             const failTimer = setTimeout(() => { if (!sessionOpen) { try { ws.close(); } catch (e) {} } }, 4500);
 
             ws.onopen = () => {
-                const vh = '0,4,77,81,84,84,4,2,0,30'.split(',').map(Number);
+                const vh = Array.of(0, 4, 77, 81, 84, 84, 4, 2, 0, 30);
                 ws.send(pack(0x10, [...vh, ...strBytes(clientId)]));
             };
             ws.onmessage = (ev) => {
@@ -80,10 +85,10 @@ const Network = {
     connections: {},
 
     brokers() {
-        return [
+        return Array.of(
             ['wss:/', 'broker.emqx.io:8084', 'mqtt'].join('/'),
             ['wss:/', 'test.mosquitto.org:8081', 'mqtt'].join('/')
-        ];
+        );
     },
 
     generateCode() {
@@ -138,13 +143,13 @@ const Network = {
             this.brokers(),
             'ny27c_' + this.myId,
             () => {
-                this.sock.sub([
+                this.sock.sub(Array.of(
                     `ny27/${this.roomCode}/p/${this.myId}`,
                     `ny27/${this.roomCode}/all`
-                ]);
+                ));
                 if (firstJoin) {
                     firstJoin = false;
-                    if (onConnected) onConnected();
+                    setTimeout(() => { if (onConnected) onConnected(); }, 250);
                 }
             },
             (raw) => {
