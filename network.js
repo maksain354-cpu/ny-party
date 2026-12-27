@@ -173,6 +173,12 @@ const Network = {
         this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, raw);
     },
 
+    resendTo(peerId) {
+        if (this.sock && this.lastPackets[peerId]) {
+            this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, this.lastPackets[peerId]);
+        }
+    },
+
     broadcast(payload) {
         Object.keys(this.connections).forEach(peerId => {
             this.sendToPlayer(peerId, payload);
