@@ -464,6 +464,10 @@
                 else if (data.type === 'REACTION') spawnTvReaction(peerId, data.emoji);
                 else if (data.type === 'WHO_CAST_VOTE') Game.receiveWhoVote(peerId, data.targetId);
                 else if (data.type === 'SOUNDBOARD') Sound.playBoard(data.effect);
+                else if (data.type === 'SYNC_ME') {
+                    Network.resendTo(peerId);
+                }
+
                 else if (data.type === 'GET_TARGETS') {
                     const targets = Object.values(players)
                         .filter(p => p.id !== peerId && !p.id.startsWith('bot_'))
