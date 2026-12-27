@@ -100,6 +100,7 @@ const Network = {
     roomCode: '',
     myId: '',
     connections: {},
+    lastPackets: {},
 
     brokers() {
         return Array.of(
@@ -143,14 +144,22 @@ const Network = {
     },
 
     sendToPlayer(peerId, payload) {
-        if (this.sock) this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, JSON.stringify(payload));
+        if (!this.sock) return;
+        const raw = JSON.stringify(payload);
+        if (payload.type !== 'TIMER_START' && payload.type !== 'TIMER_STOP') {
+            this.lastPackets[peerId] = raw;
+            setTimeout(() => {
+                if (this.lastPackets[peerId] === raw && this.sock) {
+                    this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, raw);
+                }
+            }, 1800);
+        }
+        this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, raw);
     },
 
     broadcast(payload) {
-        if (!this.sock) return;
-        const raw = JSON.stringify(payload);
         Object.keys(this.connections).forEach(peerId => {
-            this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, raw);
+            this.sendToPlayer(peerId, payload);
         });
     },
 
