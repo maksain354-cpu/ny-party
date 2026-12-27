@@ -149,7 +149,11 @@ const Network = {
     },
 
     broadcast(payload) {
-        if (this.sock) this.sock.pub(`ny27/${this.roomCode}/all`, JSON.stringify(payload));
+        if (!this.sock) return;
+        const raw = JSON.stringify(payload);
+        Object.keys(this.connections).forEach(peerId => {
+            this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, raw);
+        });
     },
 
     connectToHost(code, onConnected, onDataFromHost, onDisconnected, onError) {
@@ -164,7 +168,6 @@ const Network = {
             () => {
                 this.sock.sub(Array.of(
                     `ny27/${this.roomCode}/p/${this.myId}`,
-                    `ny27/${this.roomCode}/all`
                 ));
                 if (firstJoin) {
                     firstJoin = false;
