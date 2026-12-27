@@ -2,10 +2,14 @@ const MiniMqtt = {
     connect(urls, clientId, onOpen, onMsg, onFail) {
         let idx = 0, ws = null, ping = null, openedOnce = false, stopped = false, pktId = 1;
         const enc = new TextEncoder(), dec = new TextDecoder();
+        const outQueue = new Array();
+        let flushing = false;
+
         const strBytes = (s) => {
             const b = enc.encode(s);
             return Array.of(b.length >> 8, b.length & 255, ...b);
         };
+
         const pack = (type, body) => {
             const lenBytes = new Array();
             let x = body.length;
@@ -17,6 +21,16 @@ const MiniMqtt = {
             } while (x > 0);
             return Uint8Array.of(type, ...lenBytes, ...body);
         };
+
+        const flushOut = () => {
+            if (flushing || outQueue.length === 0) return;
+            if (!ws || ws.readyState !== 1) return;
+            flushing = true;
+            const item = outQueue.shift();
+            ws.send(pack(0x30, [...strBytes(item.t), ...enc.encode(item.msg)]));
+            setTimeout(() => { flushing = false; flushOut(); }, 60);
+        };
+
         const tryBroker = () => {
             if (stopped) return;
             if (idx >= urls.length) {
@@ -46,6 +60,7 @@ const MiniMqtt = {
                         sessionOpen = true; openedOnce = true; clearTimeout(failTimer);
                         ping = setInterval(() => { if (ws && ws.readyState === 1) ws.send(Uint8Array.of(0xc0, 0)); }, 12000);
                         if (onOpen) onOpen();
+                        flushOut();
                     } else if ((hdr & 0xf0) === 0x30) {
                         const tLen = (buf[pos] << 8) | buf[pos + 1];
                         let pStart = pos + 2 + tLen;
@@ -74,7 +89,10 @@ const MiniMqtt = {
                 list.forEach(t => body.push(...strBytes(t), 0));
                 ws.send(pack(0x82, body));
             },
-            pub: (t, msg) => ws && ws.readyState === 1 && ws.send(pack(0x30, [...strBytes(t), ...enc.encode(msg)])),
+            pub: (t, msg) => {
+                outQueue.push({ t: t, msg: msg });
+                flushOut();
+            },
             close: () => { stopped = true; clearInterval(ping); try { ws.close(); } catch (e) {} }
         };
     }
