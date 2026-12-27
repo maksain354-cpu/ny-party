@@ -180,18 +180,15 @@ body {
 
 /* Выпуклые 3D-панели со световой гранью сверху и глубоким основанием снизу */
 .festive-panel {
-    background: linear-gradient(155deg, rgba(88, 28, 135, 0.86) 0%, rgba(49, 16, 102, 0.92) 55%, rgba(15, 23, 42, 0.95) 100%);
-    backdrop-filter: blur(16px);
+    background: linear-gradient(155deg, rgba(88, 28, 135, 0.94) 0%, rgba(49, 16, 102, 0.96) 55%, rgba(15, 23, 42, 0.98) 100%);
     border: 2px solid rgba(254, 240, 138, 0.55);
     border-top: 3px solid rgba(255, 255, 255, 0.75);
-    box-shadow: 
-        0 10px 0 #090d16,
-        0 24px 50px rgba(0, 0, 0, 0.65),
-        inset 0 2px 14px rgba(216, 180, 254, 0.25);
+    box-shadow: 0 10px 0 #090d16, 0 20px 36px rgba(0, 0, 0, 0.65);
     border-radius: 28px;
     position: relative;
     z-index: 5;
 }
+
 
 
 /* Объёмные 3D-карточки игроков и ответов */
