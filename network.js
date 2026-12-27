@@ -63,8 +63,8 @@ const MiniMqtt = {
         return {
             sub: (topics) => {
                 if (!ws || ws.readyState !== 1) return;
-                const list = Array.isArray(topics) ? topics : [topics];
-                const body =;
+                const list = Array.isArray(topics) ? topics : Array.of(topics);
+                const body = Array.of(0, 1);
                 list.forEach(t => body.push(...strBytes(t), 0));
                 ws.send(pack(0x82, body));
             },
