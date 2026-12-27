@@ -500,14 +500,29 @@
         );
     }
 
+
     function handleHostMessage(data) {
+        if (data.type === 'JOINED') {
+            joinConfirmed = true;
+            const waitCard = document.getElementById('wait-screen');
+            if (data.player.theme) {
+                waitCard.style.setProperty('background', data.player.theme.grad, 'important');
+                waitCard.style.setProperty('border-color', data.player.theme.border, 'important');
+            }
+            document.getElementById('my-avatar-box').innerHTML = Avatars.renderImg(data.player.avatar, 116);
+            document.getElementById('my-name').innerText = data.player.name;
+            showCard('wait-screen');
+            return;
+        }
+
         const sig = data.type + '|' + (data.step || '') + '|' + (data.question || data.q || data.word || '');
-        if (data.type !== 'WAIT' && data.type !== 'TIMER_START' && data.type !== 'TIMER_STOP' && data.type !== 'JOINED') {
+        if (data.type !== 'WAIT' && data.type !== 'TIMER_START' && data.type !== 'TIMER_STOP' && data.type !== 'RESET_GAME') {
             if (lastTaskSignature === sig) return;
             lastTaskSignature = sig;
         } else if (data.type === 'WAIT') {
             lastTaskSignature = '';
         }
+
         else if (data.type === 'TIMER_START') {
             startPhoneTimer(data.seconds);
         }
