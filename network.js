@@ -1,6 +1,6 @@
 const MiniMqtt = {
-    connect(urls, clientId, onOpen, onMsg, onClose) {
-        let idx = 0, ws = null, ping = null, opened = false;
+    connect(urls, clientId, onOpen, onMsg, onFail) {
+        let idx = 0, ws = null, ping = null, openedOnce = false, stopped = false;
         const enc = new TextEncoder(), dec = new TextDecoder();
         const strBytes = (s) => {
             const b = enc.encode(s);
@@ -13,12 +13,20 @@ const MiniMqtt = {
             return new Uint8Array([type, ...lenBytes, ...body]);
         };
         const tryBroker = () => {
-            if (idx >= urls.length) { if (onClose) onClose(); return; }
+            if (stopped) return;
+            if (idx >= urls.length) {
+                if (!openedOnce) { if (onFail) onFail(); return; }
+                idx = 0;
+                setTimeout(tryBroker, 1500);
+                return;
+            }
+            let sessionOpen = false;
             ws = new WebSocket(urls[idx], 'mqtt');
             ws.binaryType = 'arraybuffer';
-            const failTimer = setTimeout(() => { if (!opened) { try { ws.close(); } catch (e) {} } }, 4000);
+            const failTimer = setTimeout(() => { if (!sessionOpen) { try { ws.close(); } catch (e) {} } }, 4500);
+
             ws.onopen = () => {
-                const vh = '0,4,77,81,84,84,4,2,0,60'.split(',').map(Number);
+                const vh = '0,4,77,81,84,84,4,2,0,30'.split(',').map(Number);
                 ws.send(pack(0x10, [...vh, ...strBytes(clientId)]));
             };
             ws.onmessage = (ev) => {
@@ -29,9 +37,9 @@ const MiniMqtt = {
                     let mult = 1, rem = 0, b;
                     do { b = buf[pos++]; rem += (b & 127) * mult; mult *= 128; } while (b & 128);
                     const end = pos + rem;
-                    if ((hdr & 0xf0) === 0x20 && !opened) {
-                        opened = true; clearTimeout(failTimer);
-                        ping = setInterval(() => { if (ws.readyState === 1) ws.send(Uint8Array.of(0xc0, 0)); }, 25000);
+                    if ((hdr & 0xf0) === 0x20 && !sessionOpen) {
+                        sessionOpen = true; openedOnce = true; clearTimeout(failTimer);
+                        ping = setInterval(() => { if (ws && ws.readyState === 1) ws.send(Uint8Array.of(0xc0, 0)); }, 12000);
                         if (onOpen) onOpen();
                     } else if ((hdr & 0xf0) === 0x30) {
                         const tLen = (buf[pos] << 8) | buf[pos + 1];
@@ -46,15 +54,16 @@ const MiniMqtt = {
             ws.onerror = () => {};
             ws.onclose = () => {
                 clearTimeout(failTimer); clearInterval(ping);
-                if (!opened) { idx++; tryBroker(); }
-                else if (onClose) onClose();
+                if (stopped) return;
+                if (!sessionOpen) { idx++; tryBroker(); }
+                else { setTimeout(tryBroker, 1000); }
             };
         };
         tryBroker();
         return {
             sub: (t) => ws && ws.readyState === 1 && ws.send(pack(0x82, [0, 1, ...strBytes(t), 0])),
             pub: (t, msg) => ws && ws.readyState === 1 && ws.send(pack(0x30, [...strBytes(t), ...enc.encode(msg)])),
-            close: () => { opened = true; clearInterval(ping); try { ws.close(); } catch (e) {} }
+            close: () => { stopped = true; clearInterval(ping); try { ws.close(); } catch (e) {} }
         };
     }
 };
@@ -101,7 +110,7 @@ const Network = {
                     }
                 } catch (e) {}
             },
-            () => alert('Нет связи с сервером игры. Проверьте интернет и обновите страницу.')
+            () => alert('Не удалось подключиться к серверу игры. Проверьте интернет и обновите страницу.')
         );
     },
 
@@ -117,16 +126,18 @@ const Network = {
         this.roomCode = code.trim().toUpperCase();
         this.myId = 'u_' + Math.random().toString(36).substring(2, 9);
         if (this.sock) this.sock.close();
-        let connected = false;
+        let firstJoin = true;
 
         this.sock = MiniMqtt.connect(
             this.brokers(),
             'ny27c_' + this.myId,
             () => {
-                connected = true;
                 this.sock.sub(`ny27/${this.roomCode}/p/${this.myId}`);
                 this.sock.sub(`ny27/${this.roomCode}/all`);
-                if (onConnected) onConnected();
+                if (firstJoin) {
+                    firstJoin = false;
+                    if (onConnected) onConnected();
+                }
             },
             (raw) => {
                 try {
@@ -135,8 +146,7 @@ const Network = {
                 } catch (e) {}
             },
             () => {
-                if (!connected && onError) onError();
-                else if (connected && onDisconnected) onDisconnected();
+                if (firstJoin && onError) onError();
             }
         );
     },
