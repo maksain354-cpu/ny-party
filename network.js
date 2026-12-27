@@ -3,7 +3,7 @@ const MiniMqtt = {
         let idx = 0, ws = null, ping = null, openedOnce = false, stopped = false, pktId = 1;
         const enc = new TextEncoder(), dec = new TextDecoder();
         const outQueue = new Array();
-        let flushTimer = null;
+        let coolingDown = false;
 
         const strBytes = (s) => {
             const b = enc.encode(s);
@@ -23,15 +23,14 @@ const MiniMqtt = {
         };
 
         const flushOut = () => {
-            if (flushTimer || outQueue.length === 0) return;
+            if (coolingDown || outQueue.length === 0) return;
             if (!ws || ws.readyState !== 1) return;
+            coolingDown = true;
             const item = outQueue.shift();
             try {
                 ws.send(pack(0x30, [...strBytes(item.t), ...enc.encode(item.msg)]));
             } catch (e) {}
-            if (outQueue.length > 0) {
-                flushTimer = setTimeout(() => { flushTimer = null; flushOut(); }, 50);
-            }
+            setTimeout(() => { coolingDown = false; flushOut(); }, 90);
         };
 
         const tryBroker = () => {
@@ -39,8 +38,6 @@ const MiniMqtt = {
             if (idx >= urls.length) {
                 if (!openedOnce) { if (onFail) onFail(); return; }
                 idx = 0;
-                setTimeout(tryBroker, 1200);
-                return;
             }
             let sessionOpen = false;
             ws = new WebSocket(urls[idx], 'mqtt');
@@ -76,11 +73,10 @@ const MiniMqtt = {
             };
             ws.onerror = () => {};
             ws.onclose = () => {
-                clearTimeout(failTimer); clearInterval(ping);
-                clearTimeout(flushTimer); flushTimer = null;
+                clearTimeout(failTimer); clearInterval(ping); coolingDown = false;
                 if (stopped) return;
-                if (!sessionOpen) { idx++; tryBroker(); }
-                else { setTimeout(tryBroker, 800); }
+                if (!openedOnce) { idx++; tryBroker(); }
+                else { setTimeout(tryBroker, 900); }
             };
         };
         tryBroker();
@@ -95,7 +91,7 @@ const MiniMqtt = {
                 outQueue.push({ t: t, msg: msg });
                 flushOut();
             },
-            close: () => { stopped = true; clearInterval(ping); clearTimeout(flushTimer); try { ws.close(); } catch (e) {} }
+            close: () => { stopped = true; clearInterval(ping); try { ws.close(); } catch (e) {} }
         };
     }
 };
