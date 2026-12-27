@@ -500,9 +500,6 @@
         );
     }
 
-
-    let currentScreenSig = '';
-
     function handleHostMessage(data) {
         if (data.type === 'JOINED') {
             joinConfirmed = true;
@@ -527,6 +524,13 @@
             document.getElementById('wait-msg').innerText = data.msg;
             showCard('wait-screen');
         }
+        else if (data.type === 'R1_WRITE') {
+            document.getElementById('r1-step').innerText = data.step;
+            document.getElementById('r1-prompt-text').innerText = data.question;
+            document.getElementById('r1-answer-input').value = '';
+            showCard('r1-write-card');
+        }
+
         else if (data.type === 'TIMER_STOP') {
             stopPhoneTimer();
         }
@@ -609,16 +613,6 @@
         }
         else if (data.type === 'CROC_WORD_UPDATED') {
             document.getElementById('croc-secret-word').innerText = data.word;
-        }
-        else if (data.type === 'WAIT') {
-            document.getElementById('wait-msg').innerText = data.msg;
-            showCard('wait-screen');
-        }
-        else if (data.type === 'R1_WRITE') {
-            document.getElementById('r1-step').innerText = data.step;
-            document.getElementById('r1-prompt-text').innerText = data.question;
-            document.getElementById('r1-answer-input').value = '';
-            showCard('r1-write-card');
         }
         else if (data.type === 'R1_VOTE') {
             const box = document.getElementById('r1-vote-options');
