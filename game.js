@@ -771,6 +771,15 @@ const Game = {
             this.nextCrocTurn();
         }, 4500);
     },
+
+    skipCrocRound() {
+        clearInterval(this.timer);
+        Network.broadcast({ type: 'TIMER_STOP' });
+        this.crocDone = true;
+        this.crocIdx = this.crocQueue.length;
+        this.nextCrocTurn();
+    },
+
     startFinalBets() {
         this.finalBets = {};
         UI.showScreen('r1-write-screen');
