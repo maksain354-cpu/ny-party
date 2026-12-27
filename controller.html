@@ -501,6 +501,8 @@
     }
 
 
+    let currentScreenSig = '';
+
     function handleHostMessage(data) {
         if (data.type === 'JOINED') {
             joinConfirmed = true;
@@ -512,13 +514,18 @@
             document.getElementById('my-avatar-box').innerHTML = Avatars.renderImg(data.player.avatar, 116);
             document.getElementById('my-name').innerText = data.player.name;
             showCard('wait-screen');
+            return;
         }
-        else if (data.type === 'WAIT') {
+
+        const sig = JSON.stringify(data);
+        if (data.type !== 'TIMER_START' && data.type !== 'TIMER_STOP' && data.type !== 'RESET_GAME') {
+            if (currentScreenSig === sig) return;
+            currentScreenSig = sig;
+        }
+
+        if (data.type === 'WAIT') {
             document.getElementById('wait-msg').innerText = data.msg;
             showCard('wait-screen');
-        }
-        else if (data.type === 'TIMER_START') {
-            startPhoneTimer(data.seconds);
         }
         else if (data.type === 'TIMER_STOP') {
             stopPhoneTimer();
