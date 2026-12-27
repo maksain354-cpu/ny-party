@@ -4,6 +4,7 @@ const MiniMqtt = {
         const enc = new TextEncoder(), dec = new TextDecoder();
         const outQueue = new Array();
         let coolingDown = false;
+        let rxBuf = new Uint8Array(0);
 
         const strBytes = (s) => {
             const b = enc.encode(s);
@@ -30,7 +31,7 @@ const MiniMqtt = {
             try {
                 ws.send(pack(0x30, [...strBytes(item.t), ...enc.encode(item.msg)]));
             } catch (e) {}
-            setTimeout(() => { coolingDown = false; flushOut(); }, 90);
+            setTimeout(() => { coolingDown = false; flushOut(); }, 70);
         };
 
         const tryBroker = () => {
@@ -40,6 +41,7 @@ const MiniMqtt = {
                 idx = 0;
             }
             let sessionOpen = false;
+            rxBuf = new Uint8Array(0);
             ws = new WebSocket(urls[idx], 'mqtt');
             ws.binaryType = 'arraybuffer';
             const failTimer = setTimeout(() => { if (!sessionOpen) { try { ws.close(); } catch (e) {} } }, 4500);
@@ -49,34 +51,48 @@ const MiniMqtt = {
                 ws.send(pack(0x10, [...vh, ...strBytes(clientId)]));
             };
             ws.onmessage = (ev) => {
-                const buf = new Uint8Array(ev.data);
+                const chunk = new Uint8Array(ev.data);
+                const merged = new Uint8Array(rxBuf.length + chunk.length);
+                merged.set(rxBuf);
+                merged.set(chunk, rxBuf.length);
+                rxBuf = merged;
+
                 let pos = 0;
-                while (pos < buf.length) {
-                    const hdr = buf[pos++];
-                    let mult = 1, rem = 0, b;
-                    do { b = buf[pos++]; rem += (b & 127) * mult; mult *= 128; } while (b & 128);
-                    const end = pos + rem;
+                while (pos < rxBuf.length) {
+                    if (pos + 2 > rxBuf.length) break;
+                    const hdr = rxBuf[pos];
+                    let mult = 1, rem = 0, b, p = pos + 1, ok = false;
+                    while (p < rxBuf.length) {
+                        b = rxBuf[p++];
+                        rem += (b & 127) * mult;
+                        mult *= 128;
+                        if ((b & 128) === 0) { ok = true; break; }
+                    }
+                    if (!ok || p + rem > rxBuf.length) break;
+                    const end = p + rem;
+
                     if ((hdr & 0xf0) === 0x20 && !sessionOpen) {
                         sessionOpen = true; openedOnce = true; clearTimeout(failTimer);
                         ping = setInterval(() => { if (ws && ws.readyState === 1) ws.send(Uint8Array.of(0xc0, 0)); }, 12000);
                         if (onOpen) onOpen();
                         flushOut();
                     } else if ((hdr & 0xf0) === 0x30) {
-                        const tLen = (buf[pos] << 8) | buf[pos + 1];
-                        let pStart = pos + 2 + tLen;
+                        const tLen = (rxBuf[p] << 8) | rxBuf[p + 1];
+                        let pStart = p + 2 + tLen;
                         if ((hdr & 0x06) > 0) pStart += 2;
-                        const text = dec.decode(buf.slice(pStart, end));
+                        const text = dec.decode(rxBuf.slice(pStart, end));
                         if (onMsg) onMsg(text);
                     }
                     pos = end;
                 }
+                rxBuf = rxBuf.slice(pos);
             };
             ws.onerror = () => {};
             ws.onclose = () => {
                 clearTimeout(failTimer); clearInterval(ping); coolingDown = false;
                 if (stopped) return;
                 if (!openedOnce) { idx++; tryBroker(); }
-                else { setTimeout(tryBroker, 900); }
+                else { setTimeout(tryBroker, 800); }
             };
         };
         tryBroker();
@@ -152,7 +168,7 @@ const Network = {
                 if (this.lastPackets[peerId] === raw && this.sock) {
                     this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, raw);
                 }
-            }, 1800);
+            }, 1500);
         }
         this.sock.pub(`ny27/${this.roomCode}/p/${peerId}`, raw);
     },
