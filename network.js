@@ -1,6 +1,6 @@
 const MiniMqtt = {
     connect(urls, clientId, onOpen, onMsg, onFail) {
-        let idx = 0, ws = null, ping = null, openedOnce = false, stopped = false;
+        let idx = 0, ws = null, ping = null, openedOnce = false, stopped = false, pktId = 1;
         const enc = new TextEncoder(), dec = new TextDecoder();
         const strBytes = (s) => {
             const b = enc.encode(s);
@@ -69,7 +69,8 @@ const MiniMqtt = {
             sub: (topics) => {
                 if (!ws || ws.readyState !== 1) return;
                 const list = Array.isArray(topics) ? topics : Array.of(topics);
-                const body = Array.of(0, 1);
+                const id = ++pktId;
+                const body = Array.of((id >> 8) & 255, id & 255);
                 list.forEach(t => body.push(...strBytes(t), 0));
                 ws.send(pack(0x82, body));
             },
