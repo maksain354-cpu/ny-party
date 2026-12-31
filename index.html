@@ -142,7 +142,7 @@
             <div class="room-code" id="room-code-display">....</div>
         </div>
         <div class="players-box">
-            <h2 class="gold-title" style="margin: 0; font-size: 1.8rem;">Гости праздника (<span id="player-count">0</span>/8)</h2>
+            <h2 class="gold-title" style="margin: 0; font-size: 1.8rem;">Гости праздника (<span id="player-count">0</span>/10)</h2>
             <div class="players-grid" id="players-list"></div>
             <button class="btn-festive" id="start-btn" style="margin-top: auto; padding: 18px; font-size: 1.45rem;" disabled onclick="Game.start(players)">Ждём игроков (минимум 2)...</button>
         </div>
@@ -443,14 +443,19 @@
             preferredCode,
             (peerId, data) => {
                 if (data.type === 'JOIN') {
-                    if (Object.keys(players).length >= 8) {
-                        Network.sendToPlayer(peerId, { type: 'ERROR', msg: 'Комната заполнена (макс. 8 человек)' });
+                    if (!players[peerId] && Object.keys(players).length >= 10) {
+                        Network.sendToPlayer(peerId, { type: 'ERROR', msg: 'Комната заполнена (максимум 10 игроков)' });
                         return;
                     }
-                    players[peerId] = { id: peerId, name: data.name, avatar: data.avatar, theme: data.theme, score: 0 };
-                    Sound.join();
-                    updateLobbyUI();
+                    // Повторный JOIN после восстановления MQTT не должен сбрасывать очки игрока.
+                    if (!players[peerId]) {
+                        players[peerId] = { id: peerId, name: data.name, avatar: data.avatar, theme: data.theme, score: 0 };
+                        Sound.join();
+                        updateLobbyUI();
+                    }
                     Network.sendToPlayer(peerId, { type: 'JOINED', player: players[peerId] });
+                    // JOINED подтверждает личность, затем возвращаем последнюю фазовую команду.
+                    Network.resendTo(peerId);
                 }
                 else if (data.type === 'R1_ANSWER') Game.receiveAnswer(peerId, data.text);
                 else if (data.type === 'R1_CAST_VOTE') Game.receiveVote(peerId, data.authorId);

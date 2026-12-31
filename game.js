@@ -686,9 +686,13 @@ const Game = {
     startCrocodile() {
         const humans = this.playerList.filter(p => !p.id.startsWith('bot_'));
         const pool = humans.length > 0 ? humans : this.playerList;
-        // Каждый игрок в комнате выходит по 1 разу (максимум 8 выходов)
-        const turns = Math.min(8, pool.length);
-        this.crocQueue = [...pool].sort(() => Math.random() - 0.5).slice(0, turns);
+        // Каждый реальный игрок выходит ровно один раз, включая комнаты на 9–10 человек.
+        // Сортировка через random comparator неравномерна; Fisher–Yates даёт честное перемешивание.
+        this.crocQueue = [...pool];
+        for (let i = this.crocQueue.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [this.crocQueue[i], this.crocQueue[j]] = [this.crocQueue[j], this.crocQueue[i]];
+        }
         this.crocIdx = 0;
         this.nextCrocTurn();
     },

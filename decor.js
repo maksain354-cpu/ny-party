@@ -17,7 +17,7 @@ const Decor = {
             f.style.animationDelay = (-Math.random() * 10) + 's';
             container.appendChild(f);
         }
-    }
+    },
     launchConfetti(count = 75) {
         const colors = ['#fef08a', '#f59e0b', '#38bdf8', '#ec4899', '#10b981', '#a855f7'];
         for (let i = 0; i < count; i++) {

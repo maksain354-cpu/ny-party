@@ -49,9 +49,16 @@ const MiniMqtt = {
             }
             sessionOpen = false;
             rxBuf = new Uint8Array(0);
-            ws = new WebSocket(urls[idx], 'mqtt');
-            ws.binaryType = 'arraybuffer';
-            const failTimer = setTimeout(() => { if (!sessionOpen) { try { ws.close(); } catch (e) {} } }, 4500);
+            let failTimer = null;
+            try {
+                ws = new WebSocket(urls[idx], 'mqtt');
+                ws.binaryType = 'arraybuffer';
+            } catch (e) {
+                idx++;
+                tryBroker();
+                return;
+            }
+            failTimer = setTimeout(() => { if (!sessionOpen) { try { ws.close(); } catch (e) {} } }, 6500);
 
             ws.onopen = () => {
                 const vh = Array.of(0, 4, 77, 81, 84, 84, 4, 2, 0, 30);
@@ -79,6 +86,14 @@ const MiniMqtt = {
                     const end = p + rem;
 
                     if ((hdr & 0xf0) === 0x20 && !sessionOpen) {
+                        // MQTT CONNACK: reject brokers that refuse the connection.
+                        const returnCode = rem >= 2 ? rxBuf[p + 1] : 255;
+                        if (returnCode !== 0) {
+                            clearTimeout(failTimer);
+                            try { ws.close(); } catch (e) {}
+                            pos = end;
+                            continue;
+                        }
                         sessionOpen = true; openedOnce = true; clearTimeout(failTimer);
                         ping = setInterval(() => { if (ws && ws.readyState === 1) ws.send(Uint8Array.of(0xc0, 0)); }, 12000);
                         if (onOpen) onOpen();
@@ -131,7 +146,11 @@ const Network = {
     seenMsgs: new Set(),
 
     brokers() {
-        return Array.of(['wss:/', 'broker.emqx.io:8084', 'mqtt'].join('/'));
+        return Array.of(
+            'wss://broker.emqx.io:8084/mqtt',
+            'wss://broker.hivemq.com:8884/mqtt',
+            'wss://mqtt.eclipseprojects.io:443/mqtt'
+        );
     },
 
     generateCode() {
@@ -188,7 +207,7 @@ const Network = {
     sendToPlayer(peerId, payload) {
         if (!this.sock) return;
         const packet = Object.assign({}, payload);
-        if (packet.type !== 'TIMER_START' && packet.type !== 'TIMER_STOP' && packet.type !== 'RESET_GAME') {
+        if (packet.type !== 'TIMER_START' && packet.type !== 'TIMER_STOP' && packet.type !== 'RESET_GAME' && packet.type !== 'JOINED') {
             packet._seq = ++this.seqNum;
             const raw = JSON.stringify(packet);
             this.lastPackets[peerId] = raw;
@@ -213,17 +232,28 @@ const Network = {
     connectToHost(code, onConnected, onDataFromHost, onDisconnected, onError) {
         this.roomCode = code.trim().toUpperCase();
         this.myId = 'u_' + Math.random().toString(36).substring(2, 9);
+        this.msgSeq = 0;
         if (this.sock) this.sock.close();
         let firstJoin = true;
+        let everConnected = false;
+        const joinPayload = window.__ny27JoinPayload || null;
 
         this.sock = MiniMqtt.connect(
             this.brokers(),
             'ny27c_' + this.myId,
             () => {
+                // MQTT subscriptions are per-connection: always subscribe again after reconnect.
                 this.sock.sub(`ny27/${this.roomCode}/p/${this.myId}`);
                 if (firstJoin) {
                     firstJoin = false;
-                    setTimeout(() => { if (onConnected) onConnected(); }, 300);
+                    everConnected = true;
+                    setTimeout(() => { if (onConnected) onConnected(); }, 250);
+                } else {
+                    // Re-identify with the same peer ID; host treats JOIN idempotently.
+                    setTimeout(() => {
+                        if (joinPayload) this.sendToHost(joinPayload);
+                        this.sendToHost({ type: 'SYNC_ME' });
+                    }, 250);
                 }
             },
             (raw) => {
@@ -233,7 +263,8 @@ const Network = {
                 } catch (e) {}
             },
             () => {
-                if (firstJoin && onError) onError();
+                if (!everConnected && onError) onError();
+                else if (onDisconnected) onDisconnected();
             }
         );
     },

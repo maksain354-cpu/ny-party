@@ -336,23 +336,26 @@
         const resetBtn = () => { btn.disabled = false; btn.innerText = 'ВОЙТИ В ИГРУ'; };
         const connTimeout = setTimeout(() => {
             if (!joinConfirmed && btn.innerText === 'ПОДКЛЮЧАЕМСЯ...') {
+                if (Network.sock) Network.sock.close();
                 resetBtn();
-                alert('Нет ответа от экрана ТВ. Проверьте код комнаты и интернет!');
+                alert('Не удалось получить ответ от ТВ. Проверьте, что на ТВ открыта эта же комната, а оба устройства подключены к интернету. Если не помогло — обновите страницу на ТВ и телефоне.');
             }
         }, 9000);
 
         const joinPayload = { type: 'JOIN', name: name, avatar: selectedAvatar, theme: playerThemes.at(selectedTheme) };
+        window.__ny27JoinPayload = joinPayload;
         Network.connectToHost(code,
             () => {
                 clearTimeout(connTimeout);
                 Network.sendToHost(joinPayload);
             },
             (data) => handleHostMessage(data),
-            () => { clearTimeout(connTimeout); alert('Связь с экраном прервана'); location.reload(); },
+            () => { clearTimeout(connTimeout); document.getElementById('wait-msg').innerText = 'Связь восстанавливается…'; showCard('wait-screen'); },
             () => { clearTimeout(connTimeout); resetBtn(); }
         );
     }
     function handleHostMessage(data) {
+        if (data.type === 'ERROR') { alert(data.msg || 'Не удалось войти в комнату'); const btn = document.getElementById('join-btn'); if (btn) { btn.disabled = false; btn.innerText = 'ВОЙТИ В ИГРУ'; } return; }
         if (data.type === 'JOINED') {
             joinConfirmed = true;
             lastSeq = 0;
@@ -398,7 +401,7 @@
                 b.className = 'btn-vote';
                 b.innerText = `«${opt.text}»`;
                 b.onclick = () => {
-                    Network.sendToHost({ type: 'R1_VOTE', authorId: opt.id });
+                    Network.sendToHost({ type: 'R1_CAST_VOTE', authorId: opt.id });
                     document.getElementById('wait-msg').innerText = 'Голос принят!';
                     showCard('wait-screen');
                 };
@@ -427,7 +430,7 @@
                 b.className = 'btn-vote';
                 b.innerHTML = `${Avatars.renderImg(c.avatar, 44)} <span>${c.name}</span>`;
                 b.onclick = () => {
-                    Network.sendToHost({ type: 'R2_VOTE', suspectId: c.id });
+                    Network.sendToHost({ type: 'R2_CAST_VOTE', suspectId: c.id });
                     document.getElementById('wait-msg').innerText = 'Подозрение отправлено!';
                     showCard('wait-screen');
                 };
@@ -448,7 +451,7 @@
                 b.className = 'btn-vote';
                 b.innerText = opt.text;
                 b.onclick = () => {
-                    Network.sendToHost({ type: 'R3_BLUFF_VOTE', choiceId: opt.id });
+                    Network.sendToHost({ type: 'R3_BLUFF_CAST_VOTE', choiceId: opt.id });
                     document.getElementById('wait-msg').innerText = 'Выбор сделан!';
                     showCard('r3-bluff-vote-card');
                 };
@@ -466,7 +469,7 @@
                 b.className = 'btn-vote';
                 b.innerText = optText;
                 b.onclick = () => {
-                    Network.sendToHost({ type: 'R4_BLITZ_ANS', optionIdx: idx });
+                    Network.sendToHost({ type: 'R4_BLITZ_ANSWER', optionIdx: idx });
                     document.getElementById('wait-msg').innerText = 'Ответ принят!';
                     showCard('wait-screen');
                 };
@@ -484,7 +487,7 @@
                 b.className = 'btn-vote';
                 b.innerHTML = `${Avatars.renderImg(c.avatar, 44)} <span>${c.name}</span>`;
                 b.onclick = () => {
-                    Network.sendToHost({ type: 'WHO_VOTE', targetId: c.id });
+                    Network.sendToHost({ type: 'WHO_CAST_VOTE', targetId: c.id });
                     document.getElementById('wait-msg').innerText = 'Голос засчитан!';
                     showCard('wait-screen');
                 };
@@ -546,7 +549,7 @@
                 b.className = 'btn-vote';
                 b.innerText = `«${opt.text}»`;
                 b.onclick = () => {
-                    Network.sendToHost({ type: 'R5_VOTE', authorId: opt.id });
+                    Network.sendToHost({ type: 'R5_CAST_VOTE', authorId: opt.id });
                     document.getElementById('wait-msg').innerText = 'Голос в финале принят!';
                     showCard('wait-screen');
                 };
@@ -648,7 +651,7 @@
         showCard('wait-screen');
     }
     function submitR3Bluff() {
-        Network.sendToHost({ type: 'R3_BLUFF_LIE', text: document.getElementById('r3-bluff-input').value });
+        Network.sendToHost({ type: 'R3_BLUFF_ANSWER', text: document.getElementById('r3-bluff-input').value });
         document.getElementById('wait-msg').innerText = 'Ваша версия принята!';
         showCard('wait-screen');
     }
